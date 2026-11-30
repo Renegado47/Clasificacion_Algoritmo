@@ -12,6 +12,7 @@ import streamlit as st
 
 import contenido as C
 import dibujos as D
+from clasificador_cnn import MAXLEN, NOMBRES, RUTA_MODELO, ClasificadorCNN
 
 # La barra superior usa streamlit-option-menu; si no está instalado, se usa un radio horizontal.
 try:
@@ -70,14 +71,14 @@ st.markdown(
 )
 
 st.markdown('<div class="titulo">🧠 Algoritmos de búsqueda en IA</div>', unsafe_allow_html=True)
-st.markdown('<div class="subtitulo">Estudia la teoría, consulta el infográfico y ponte a prueba.</div>',
+st.markdown('<div class="subtitulo">Estudia la teoría, consulta el infográfico, ponte a prueba y clasifica tus propias definiciones.</div>',
             unsafe_allow_html=True)
 
 # ============================================================================
 # BARRA SUPERIOR DE NAVEGACIÓN
 # ============================================================================
-SECCIONES = ["Información", "Infográfico PDF", "Test"]
-ICONOS = ["book", "file-earmark-pdf", "patch-question"]
+SECCIONES = ["Información", "Infográfico PDF", "Test", "Clasificador"]
+ICONOS = ["book", "file-earmark-pdf", "patch-question", "robot"]
 
 if option_menu:
     seccion = option_menu(
@@ -458,6 +459,105 @@ def seccion_test(key_activa: str):
 
 
 # ============================================================================
+# SECCIÓN 4 — CLASIFICADOR (CNN propia)
+# ============================================================================
+COLORES_CNN = {
+    "Busqueda_Informada": "#3B82F6",
+    "Busqueda_No_Informada": "#F59E0B",
+    "Busqueda_Evolutiva": "#10B981",
+    "No_Es_algoritmo": "#6B7280",
+}
+PESTANA_FAMILIA = {
+    "Busqueda_Informada": "Informada",
+    "Busqueda_No_Informada": "No informada",
+    "Busqueda_Evolutiva": "Evolutiva",
+}
+EJEMPLOS_CLF = ["A*", "heurística", "Explora por niveles con una cola", "Algoritmo genético",
+                "Minimiza h(n) sin mirar g(n)", "La capital de Francia es París"]
+UMBRAL_CONFIANZA = 0.60
+
+
+@st.cache_resource(show_spinner="Cargando el modelo…")
+def cargar_cnn():
+    return ClasificadorCNN()
+
+
+def consultar():
+    st.session_state.clf_consulta = st.session_state.get("clf_texto", "").strip()
+
+
+def usar_ejemplo(texto: str):
+    st.session_state.clf_texto = texto
+    consultar()
+
+
+def seccion_clasificador():
+    st.header("Clasificador de algoritmos de búsqueda")
+    st.write("Escribe una **definición**, una **descripción** o incluso una **sola palabra** "
+             "(por ejemplo, “A*”, “mutación” o “explora por niveles con una cola”) y la red neuronal "
+             "te dirá a qué familia corresponde.")
+
+    if not RUTA_MODELO.exists():
+        st.error(f"No se encontró el modelo `{RUTA_MODELO.name}` en la carpeta `modelo/`. "
+                 "Súbelo al repositorio junto a app.py.")
+        return
+
+    st.text_input("Definición o palabra", key="clf_texto", max_chars=300, on_change=consultar,
+                  placeholder="Ej.: Combina el costo recorrido g(n) con una estimación h(n)")
+    st.button("Clasificar", type="primary", on_click=consultar, **ANCHO)
+
+    st.caption("¿Sin ideas? Prueba con uno de estos ejemplos:")
+    cols = st.columns(3)
+    for i, ej in enumerate(EJEMPLOS_CLF):
+        cols[i % 3].button(ej, key=f"clf_ej_{i}", on_click=usar_ejemplo, args=(ej,), **ANCHO)
+
+    consulta = st.session_state.get("clf_consulta", "")
+    if not consulta:
+        st.info("Escribe un texto y pulsa **Clasificar** (o Enter).")
+        return
+
+    clase, probs = cargar_cnn().clasificar(consulta)
+    conf = probs[clase]
+    color = COLORES_CNN[clase]
+
+    st.markdown(
+        f"<div class='banda' style='border-left-color:{color}'>"
+        f"<small>Texto analizado: “{html.escape(consulta)}”</small><br>"
+        f"<b style='font-size:1.5rem'>{NOMBRES[clase]}</b> "
+        f"<small>· {conf:.0%} de confianza</small></div>",
+        unsafe_allow_html=True,
+    )
+
+    for c, v in sorted(probs.items(), key=lambda kv: kv[1], reverse=True):
+        st.markdown(
+            f'<div class="fila"><span>{NOMBRES[c]}</span><b>{v:.0%}</b></div>'
+            f'<div class="pista"><div class="relleno" style="width:{v * 100:.1f}%;background:{COLORES_CNN[c]}"></div></div>',
+            unsafe_allow_html=True,
+        )
+    st.write("")
+
+    if len(consulta) > MAXLEN:
+        st.caption(f"El modelo solo lee los primeros {MAXLEN} caracteres del texto.")
+    if conf < UMBRAL_CONFIANZA:
+        st.warning("El modelo no está seguro de esta respuesta (confianza baja). "
+                   "Prueba con una definición más completa o revisa la teoría.")
+    if clase in PESTANA_FAMILIA:
+        st.info(f"Para repasar esta familia, ve a **Información → {PESTANA_FAMILIA[clase]}**.")
+    else:
+        st.info("El texto no parece describir un algoritmo de búsqueda informada, no informada ni evolutiva.")
+
+    with st.expander("Sobre el modelo"):
+        st.markdown(
+            "- **Tipo:** red neuronal convolucional 1D a nivel de carácter (3 filtros de tamaño 3, 4 y 5, "
+            "unos 27 mil parámetros), entrenada con 159 textos en español.\n"
+            "- **Clases:** búsqueda informada, no informada, evolutiva y “no es un algoritmo” (clase de rechazo).\n"
+            "- **Desempeño:** exactitud de ≈ 64 % en validación cruzada de 5 pliegues, con pocos datos de entrenamiento.\n"
+            "- **Cuidado:** puede equivocarse con mucha confianza, sobre todo con abreviaturas y textos ajenos al tema. "
+            "Úsalo como apoyo para estudiar, no como respuesta definitiva."
+        )
+
+
+# ============================================================================
 # ENRUTADOR
 # ============================================================================
 with st.sidebar:
@@ -471,5 +571,7 @@ if seccion == "Información":
     seccion_informacion()
 elif seccion == "Infográfico PDF":
     seccion_pdf()
-else:
+elif seccion == "Test":
     seccion_test(key_activa)
+else:
+    seccion_clasificador()
