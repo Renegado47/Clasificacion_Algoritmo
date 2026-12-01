@@ -1,5 +1,4 @@
 import base64
-import html
 import inspect
 import os
 import random
@@ -14,13 +13,7 @@ import contenido as C
 import dibujos as D
 from clasificador_cnn import MAXLEN, NOMBRES, RUTA_MODELO, ClasificadorCNN
 
-# La barra superior usa streamlit-option-menu; si no está instalado, se usa un radio horizontal.
-try:
-    from streamlit_option_menu import option_menu
-except ImportError:  # pragma: no cover
-    option_menu = None
-
-st.set_page_config(page_title="Búsquedas en IA", page_icon="🧠", layout="centered")
+st.set_page_config(page_title="Búsquedas en IA", layout="centered")
 
 # ============================================================================
 # CONFIGURACIÓN
@@ -38,63 +31,34 @@ ANCHO = ({"width": "stretch"} if "width" in inspect.signature(st.button).paramet
          else {"use_container_width": True})
 
 CATEGORIAS = {
-    "informada": ("Búsqueda informada", "#3B82F6"),
-    "noinformada": ("Búsqueda no informada", "#F59E0B"),
-    "evolutiva": ("Búsqueda evolutiva", "#10B981"),
+    "informada": ("Búsqueda informada", "blue"),
+    "noinformada": ("Búsqueda no informada", "orange"),
+    "evolutiva": ("Búsqueda evolutiva", "green"),
 }
+# Colores nativos de Streamlit (se usan con la sintaxis :color[texto])
+COLOR_FAMILIA = {"informada": "blue", "noinformada": "orange", "evolutiva": "green"}
+
+
+def esc(texto: str) -> str:
+    """Escapa los caracteres de Markdown (por ejemplo el * de A*) para mostrar el texto tal cual."""
+    return re.sub(r"([\\`*_~$\[\]<>])", r"\\\1", str(texto))
+
 
 # ============================================================================
-# ESTILOS
+# CABECERA Y NAVEGACIÓN (componentes nativos de Streamlit)
 # ============================================================================
-st.markdown(
-    """
-    <style>
-    .block-container {padding-top: 1.6rem; max-width: 900px;}
-    .titulo {font-size: 2.2rem; font-weight: 800; margin-bottom: 0;}
-    .subtitulo {color: #9CA3AF; margin-bottom: 1rem;}
-    .banda {background: #1F2937; border-left: 6px solid #3B82F6; border-radius: 10px;
-            padding: 14px 18px; margin: 6px 0 14px;}
-    .banda small {color: #9CA3AF;}
-    .pregunta {font-size: 1.25rem; font-weight: 700; margin: 6px 0 14px;
-               background: #1F2937; border-radius: 12px; padding: 16px;}
-    .puntaje {border-radius: 16px; padding: 28px; text-align: center; color: white;
-              font-size: 2.4rem; font-weight: 800; margin-bottom: 8px;}
-    .rev {background: #1F2937; border-radius: 12px; padding: 10px 14px; margin-bottom: 8px;}
-    .fila {display: flex; justify-content: space-between; font-size: .85rem; margin-top: 10px;}
-    .pista {background: #1F2937; border-radius: 99px; height: 10px; margin-top: 5px;}
-    .relleno {height: 10px; border-radius: 99px;}
-    .etiqueta {display:inline-block; font-size:.75rem; padding:2px 10px; border-radius:99px;
-               background:#374151; color:#D1D5DB; margin-bottom:6px;}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+st.title("Algoritmos de búsqueda en IA")
+st.caption("Estudia la teoría, consulta el infográfico, ponte a prueba y clasifica tus propias definiciones.")
 
-st.markdown('<div class="titulo">🧠 Algoritmos de búsqueda en IA</div>', unsafe_allow_html=True)
-st.markdown('<div class="subtitulo">Estudia la teoría, consulta el infográfico, ponte a prueba y clasifica tus propias definiciones.</div>',
-            unsafe_allow_html=True)
-
-# ============================================================================
-# BARRA SUPERIOR DE NAVEGACIÓN
-# ============================================================================
 SECCIONES = ["Información", "Infográfico PDF", "Test", "Clasificador"]
-ICONOS = ["book", "file-earmark-pdf", "patch-question", "robot"]
 
-if option_menu:
-    seccion = option_menu(
-        None, SECCIONES, icons=ICONOS, orientation="horizontal", default_index=0,
-        styles={
-            "container": {"padding": "0!important", "background-color": "#1F2937", "border-radius": "12px"},
-            "icon": {"font-size": "16px"},
-            "nav-link": {"font-size": "15px", "text-align": "center", "margin": "4px",
-                         "color": "#D1D5DB", "--hover-color": "#374151"},
-            "nav-link-selected": {"background-color": "#3B82F6", "color": "white"},
-        },
-    )
-else:
+if hasattr(st, "segmented_control"):
+    seccion = st.segmented_control("Sección", SECCIONES, default=SECCIONES[0],
+                                   selection_mode="single", label_visibility="collapsed", **ANCHO)
+    seccion = seccion or SECCIONES[0]   # si se deselecciona, se queda en Información
+else:  # Streamlit < 1.40
     seccion = st.radio("Sección", SECCIONES, horizontal=True, label_visibility="collapsed")
 
-st.write("")
 
 
 # ============================================================================
@@ -106,12 +70,11 @@ def lista(items):
 
 def mostrar_teoria(clave):
     f = C.FAMILIAS[clave]
-    color = C.COLORES[clave]
-    st.markdown(
-        f"<div class='banda' style='border-left-color:{color}'>"
-        f"<b style='font-size:1.3rem'>{f['titulo']}</b> <small>· {f['alias']}</small><br>{f['resumen']}</div>",
-        unsafe_allow_html=True,
-    )
+    color = COLOR_FAMILIA[clave]
+    with st.container(border=True):
+        st.subheader(f":{color}[{f['titulo']}]")
+        st.caption(f["alias"])
+        st.write(f["resumen"])
 
     st.markdown("#### ¿Cómo es?")
     lista(f["caracteristicas"])
@@ -143,7 +106,7 @@ def mostrar_teoria(clave):
 
 
 def ejemplos_noinformada():
-    st.markdown("### 🎨 Ejemplos con dibujos")
+    st.markdown("### Ejemplos con dibujos")
 
     # --- BFS vs DFS
     st.markdown("#### 1. BFS vs DFS sobre el mismo árbol")
@@ -181,7 +144,7 @@ def ejemplos_noinformada():
 
 
 def ejemplos_informada():
-    st.markdown("### 🎨 Ejemplos con dibujos")
+    st.markdown("### Ejemplos con dibujos")
 
     st.markdown("#### 1. Una heurística real: el 8-puzzle")
     st.caption("En naranja, las fichas que no están en su lugar. h(n) = suma de las distancias Manhattan de cada ficha a su posición meta.")
@@ -210,7 +173,7 @@ def ejemplos_informada():
 
 
 def ejemplos_evolutiva():
-    st.markdown("### 🎨 Ejemplos con dibujos")
+    st.markdown("### Ejemplos con dibujos")
 
     st.markdown("#### 1. El ciclo de un algoritmo evolutivo")
     st.graphviz_chart(D.dot_ciclo_evolutivo())
@@ -229,7 +192,7 @@ def ejemplos_evolutiva():
     tam_pob = c2.slider("Tamaño de población", 6, 100, 30, key="ga_pob")
     pm = c3.slider("Prob. de mutación (pm)", 0.0, 0.2, 0.02, 0.005, key="ga_pm")
     gens = st.slider("Máximo de generaciones", 5, 200, 60, key="ga_gens")
-    if st.button("▶ Ejecutar algoritmo genético", key="ga_run"):
+    if st.button("Ejecutar algoritmo genético", key="ga_run"):
         mejor, prom, ind = D.ejecutar_ga(n_genes, tam_pob, pm, gens)
         st.line_chart({"Mejor aptitud": mejor, "Aptitud promedio": prom})
         st.markdown(f"Generaciones usadas: **{len(mejor) - 1}** · Mejor aptitud: **{mejor[-1]} / {n_genes}**")
@@ -244,7 +207,7 @@ def ejemplos_evolutiva():
 def seccion_informacion():
     st.header("Información general")
     st.write("Elige una familia de algoritmos de búsqueda. Cada una incluye teoría, algoritmos y ejemplos con dibujos.")
-    t1, t2, t3 = st.tabs(["🟧 No informada", "🟦 Informada", "🟩 Evolutiva"])
+    t1, t2, t3 = st.tabs(["No informada", "Informada", "Evolutiva"])
     with t1:
         mostrar_teoria("noinformada")
         ejemplos_noinformada()
@@ -273,7 +236,7 @@ def seccion_pdf():
         return
 
     datos = PDF_PATH.read_bytes()
-    st.download_button("⬇ Descargar PDF", datos, file_name=PDF_PATH.name, mime="application/pdf")
+    st.download_button("Descargar PDF", datos, file_name=PDF_PATH.name, mime="application/pdf")
     st.caption("Pasa el cursor sobre la imagen y pulsa el icono de pantalla completa para verla más grande.")
     try:
         for img in pdf_a_imagenes(str(PDF_PATH)):
@@ -396,8 +359,9 @@ def seccion_test(key_activa: str):
 
         st.progress(idx / NUM_PREGUNTAS, text=f"Pregunta {idx + 1} de {NUM_PREGUNTAS}")
         etiqueta = "Clasifica la definición" if q["tipo"] == "clasificar" else "Concepto"
-        st.markdown(f'<span class="etiqueta">{etiqueta}</span>'
-                    f'<div class="pregunta">{html.escape(q["texto"])}</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.caption(etiqueta)
+            st.markdown(f"**{esc(q['texto'])}**")
         if q["tipo"] == "clasificar":
             st.write("¿Qué tipo de búsqueda describe esta definición?")
 
@@ -423,37 +387,30 @@ def seccion_test(key_activa: str):
                     ml = st.session_state.ml
                     for clave, (nombre, color) in CATEGORIAS.items():
                         v = max(0.0, min(100.0, ml[clave]))
-                        st.markdown(
-                            f'<div class="fila"><span>{nombre}</span><b>{v:.0f}%</b></div>'
-                            f'<div class="pista"><div class="relleno" style="width:{v}%;background:{color}"></div></div>',
-                            unsafe_allow_html=True,
-                        )
+                        st.progress(v / 100, text=f"{nombre}: {v:.0f}%")
 
             etiqueta_btn = "Siguiente pregunta" if idx + 1 < NUM_PREGUNTAS else "Ver resultado"
             st.button(etiqueta_btn, type="primary", on_click=siguiente, **ANCHO)
 
     else:
         puntos = st.session_state.puntos
+        with st.container(border=True):
+            st.metric("Puntaje final", f"{puntos} / {NUM_PREGUNTAS}")
         if puntos >= NUM_PREGUNTAS * 0.9:
-            color, msg = "#10B981", "¡Excelente! Has comprendido el tema"
+            st.success("¡Excelente! Has comprendido el tema")
         elif puntos >= NUM_PREGUNTAS * 0.6:
-            color, msg = "#3B82F6", "¡Buen esfuerzo! Creo que puedes mejorar más"
+            st.info("¡Buen esfuerzo! Creo que puedes mejorar más")
         else:
-            color, msg = "#F59E0B", "Repasa los conceptos en la sección de Información e inténtalo de nuevo"
-
-        st.markdown(f'<div class="puntaje" style="background:{color}">{puntos} / {NUM_PREGUNTAS}</div>',
-                    unsafe_allow_html=True)
-        st.markdown(f"<p style='text-align:center'>{msg}</p>", unsafe_allow_html=True)
+            st.warning("Repasa los conceptos en la sección de Información e inténtalo de nuevo")
 
         st.subheader("Revisión")
         for i, r in enumerate(st.session_state.registro, start=1):
-            icono = "✅" if r["acierto"] else "❌"
-            detalle = "" if r["acierto"] else f"<br><small>Tu respuesta: {html.escape(r['eleccion'])}</small>"
-            st.markdown(
-                f'<div class="rev"><b>{icono} {i}. {html.escape(r["q"]["texto"])}</b><br>'
-                f'<small>Correcta: {html.escape(r["q"]["correcta"])}</small>{detalle}</div>',
-                unsafe_allow_html=True,
-            )
+            with st.container(border=True):
+                estado = ":green[**Correcta**]" if r["acierto"] else ":red[**Incorrecta**]"
+                st.markdown(f"{estado} · **{i}. {esc(r['q']['texto'])}**")
+                st.caption(f"Respuesta correcta: {esc(r['q']['correcta'])}")
+                if not r["acierto"]:
+                    st.caption(f"Tu respuesta: {esc(r['eleccion'])}")
 
         st.button("Realizar otro test", type="primary", on_click=iniciar, **ANCHO)
 
@@ -462,10 +419,10 @@ def seccion_test(key_activa: str):
 # SECCIÓN 4 — CLASIFICADOR (CNN propia)
 # ============================================================================
 COLORES_CNN = {
-    "Busqueda_Informada": "#3B82F6",
-    "Busqueda_No_Informada": "#F59E0B",
-    "Busqueda_Evolutiva": "#10B981",
-    "No_Es_algoritmo": "#6B7280",
+    "Busqueda_Informada": "blue",
+    "Busqueda_No_Informada": "orange",
+    "Busqueda_Evolutiva": "green",
+    "No_Es_algoritmo": "gray",
 }
 PESTANA_FAMILIA = {
     "Busqueda_Informada": "Informada",
@@ -520,20 +477,13 @@ def seccion_clasificador():
     conf = probs[clase]
     color = COLORES_CNN[clase]
 
-    st.markdown(
-        f"<div class='banda' style='border-left-color:{color}'>"
-        f"<small>Texto analizado: “{html.escape(consulta)}”</small><br>"
-        f"<b style='font-size:1.5rem'>{NOMBRES[clase]}</b> "
-        f"<small>· {conf:.0%} de confianza</small></div>",
-        unsafe_allow_html=True,
-    )
+    with st.container(border=True):
+        st.caption(f"Texto analizado: “{esc(consulta)}”")
+        st.subheader(f":{color}[{NOMBRES[clase]}]")
+        st.caption(f"{conf:.0%} de confianza")
 
     for c, v in sorted(probs.items(), key=lambda kv: kv[1], reverse=True):
-        st.markdown(
-            f'<div class="fila"><span>{NOMBRES[c]}</span><b>{v:.0%}</b></div>'
-            f'<div class="pista"><div class="relleno" style="width:{v * 100:.1f}%;background:{COLORES_CNN[c]}"></div></div>',
-            unsafe_allow_html=True,
-        )
+        st.progress(min(1.0, max(0.0, float(v))), text=f"{NOMBRES[c]}: {v:.0%}")
     st.write("")
 
     if len(consulta) > MAXLEN:
